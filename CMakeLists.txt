@@ -42,7 +42,8 @@ set_source_files_properties(src/nanov2_malloc.c PROPERTIES
 )
 
 set(DYLIB_INSTALL_NAME "/usr/lib/system/libsystem_malloc.dylib")
-add_circular(system_malloc FAT
+add_circular(system_malloc FAT PPC PPC_STRICT
+	PPC_SIBLINGS system_kernel system_c system_pthread platform system_dyld compiler_rt
 	SOURCES
 		${libmalloc_sources}
 	SIBLINGS
