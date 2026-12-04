@@ -97,7 +97,11 @@
 #define DEFAULT_LARGE_CACHE_ENABLED true
 #endif
 
-#if MALLOC_TARGET_IOS
+#if defined(DARLING)
+// Darling's vm_copy stages bytes through the server instead of sharing pages
+// copy-on-write. Copy realloc's live bytes directly in the allocating process.
+#define CONFIG_REALLOC_CAN_USE_VMCOPY 0
+#elif MALLOC_TARGET_IOS
 // The VM system on iOS forces malloc-tagged memory to never be marked as
 // copy-on-write, this would include calls we make to vm_copy. Given that the
 // kernel would just be doing a memcpy, we force it to happen in userpsace.
