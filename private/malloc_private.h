@@ -79,7 +79,7 @@ int malloc_engaged_nano(void) __result_use_check;
 
 /********* PGuard ************/
 
-const static uint32_t k_pguard_trace_max_frames = 16;
+#define k_pguard_trace_max_frames 16
 
 typedef struct {
 	uint64_t thread_id;

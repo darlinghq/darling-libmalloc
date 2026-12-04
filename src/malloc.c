@@ -861,8 +861,13 @@ malloc_zone_register_while_locked(malloc_zone_t *zone)
 static void
 _malloc_initialize(const char *apple[], const char *bootargs)
 {
+#if defined(__ppc__)
+	// the ppc comm page only has the number of configured processors
+	phys_ncpus = logical_ncpus = *(uint8_t *)(uintptr_t)_COMM_PAGE_NCPUS;
+#else
 	phys_ncpus = *(uint8_t *)(uintptr_t)_COMM_PAGE_PHYSICAL_CPUS;
 	logical_ncpus = *(uint8_t *)(uintptr_t)_COMM_PAGE_LOGICAL_CPUS;
+#endif
 
 	if (0 != (logical_ncpus % phys_ncpus)) {
 		MALLOC_REPORT_FATAL_ERROR(logical_ncpus % phys_ncpus,
@@ -2733,6 +2738,7 @@ malloc_zone_discharge(malloc_zone_t *zone, void *memory)
 	zone->introspect->discharge(zone, memory);
 }
 
+#ifdef __BLOCKS__
 void
 malloc_zone_enumerate_discharged_pointers(malloc_zone_t *zone, void (^report_discharged)(void *memory, void *info))
 {
@@ -2758,6 +2764,13 @@ malloc_zone_enumerate_discharged_pointers(malloc_zone_t *zone, void (^report_dis
 		zone->introspect->enumerate_discharged_pointers(zone, report_discharged);
 	}
 }
+#else /* !__BLOCKS__ */
+// unavailable without Blocks, as the header says; kept so that the symbol exists
+void
+malloc_zone_enumerate_discharged_pointers(malloc_zone_t *zone, void *report_discharged)
+{
+}
+#endif /* __BLOCKS__ */
 
 /*****************	OBSOLETE ENTRY POINTS	********************/
 

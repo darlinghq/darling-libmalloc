@@ -127,8 +127,12 @@
 #endif
 #endif
 
-// presence of commpage memsize
+// presence of commpage memsize (the ppc comm page does not have it)
+#if defined(__ppc__)
+#define CONFIG_HAS_COMMPAGE_MEMSIZE 0
+#else
 #define CONFIG_HAS_COMMPAGE_MEMSIZE 1
+#endif
 
 // presence of commpage number of cpu count
 #define CONFIG_HAS_COMMPAGE_NCPUS 1
