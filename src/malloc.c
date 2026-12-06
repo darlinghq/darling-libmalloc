@@ -2050,6 +2050,12 @@ calloc(size_t num_items, size_t size)
 	return _malloc_zone_calloc(default_zone, num_items, size, MZ_POSIX);
 }
 
+#if defined(DARLING)
+// libsystem_kernel: frees a block of the host heap that the host libraries of a 32-bit program allocate from, and
+// says whether it was one
+extern int __darling_free_host_block(void *ptr);
+#endif
+
 void
 free(void *ptr)
 {
@@ -2060,6 +2066,13 @@ free(void *ptr)
 	}
 
 	zone = find_registered_zone(ptr, &size);
+#if defined(DARLING)
+	// A host library can hand its caller a block to release with free() (jpeg_mem_dest's buffer); it comes from the
+	// host's allocator, which no zone stands for.
+	if (!zone && __darling_free_host_block(ptr)) {
+		return;
+	}
+#endif
 	if (!zone) {
 		int flags = MALLOC_REPORT_DEBUG | MALLOC_REPORT_NOLOG;
 		if ((malloc_debug_flags & (MALLOC_ABORT_ON_CORRUPTION | MALLOC_ABORT_ON_ERROR))) {
