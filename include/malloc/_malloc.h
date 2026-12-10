@@ -43,6 +43,7 @@ void	*calloc(size_t __count, size_t __size) __result_use_check __alloc_size(1,2)
 void	 free(void *);
 void	*realloc(void *__ptr, size_t __size) __result_use_check __alloc_size(2);
 #if !defined(_ANSI_SOURCE) && (!defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE))
+void	*reallocf(void *__ptr, size_t __size) __result_use_check __alloc_size(2);
 void	*valloc(size_t) __alloc_size(1);
 #endif // !defined(_ANSI_SOURCE) && (!defined(_POSIX_C_SOURCE) || defined(_DARWIN_C_SOURCE))
 #if (__DARWIN_C_LEVEL >= __DARWIN_C_FULL) || \
