@@ -1473,7 +1473,6 @@ tiny_memalign(szone_t *szone, size_t alignment, size_t size, size_t span)
 				REGION_TRAILER_FOR_TINY_REGION(TINY_REGION_FOR_PTR(p)),
 				MAGAZINE_INDEX_FOR_TINY_REGION(TINY_REGION_FOR_PTR(p)));
 		set_tiny_meta_header_in_use(q, msize);
-		tiny_mag_ptr->mag_num_objects++;
 
 		// set_tiny_meta_header_in_use() "reaffirms" the block_header on the *following* block, so
 		// now set its in_use bit as well. But only if its within the original allocation made above.
@@ -1495,7 +1494,6 @@ tiny_memalign(szone_t *szone, size_t alignment, size_t size, size_t span)
 				REGION_TRAILER_FOR_TINY_REGION(TINY_REGION_FOR_PTR(p)),
 				MAGAZINE_INDEX_FOR_TINY_REGION(TINY_REGION_FOR_PTR(p)));
 		set_tiny_meta_header_in_use(q, mwaste);
-		tiny_mag_ptr->mag_num_objects++;
 		SZONE_MAGAZINE_PTR_UNLOCK(tiny_mag_ptr);
 
 		// Give up mwaste blocks beginning at q to the tiny free list
@@ -1525,9 +1523,10 @@ tiny_try_shrink_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new_go
 				REGION_TRAILER_FOR_TINY_REGION(TINY_REGION_FOR_PTR(ptr)),
 				MAGAZINE_INDEX_FOR_TINY_REGION(TINY_REGION_FOR_PTR(ptr)));
 
-		// Mark q as block header and in-use, thus creating two blocks.
+		// Mark q as block header and in-use, thus creating two blocks. The
+		// partial free below leaves the object count alone, and ptr remains
+		// the one object, so q must not be counted.
 		set_tiny_meta_header_in_use(q, mshrinkage);
-		tiny_mag_ptr->mag_num_objects++;
 
 		SZONE_MAGAZINE_PTR_UNLOCK(tiny_mag_ptr);
 		free_tiny(rack, q, TINY_REGION_FOR_PTR(q), 0, true);

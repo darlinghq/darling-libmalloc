@@ -1379,6 +1379,7 @@ small_free_no_lock(rack_t *rack, magazine_t *small_mag_ptr, mag_index_t mag_inde
 
 	// use original_size and not msize to avoid double counting the coalesced blocks
 	small_mag_ptr->mag_num_bytes_in_objects -= original_size;
+	small_mag_ptr->mag_num_objects--;
 
 	// Update this region's bytes in use count
 	region_trailer_t *trailer = REGION_TRAILER_FOR_SMALL_REGION(region);
