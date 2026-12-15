@@ -1853,6 +1853,7 @@ medium_try_realloc_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new
 	}
 
 	msize_t coalesced_msize = new_msize - old_msize;
+	msize_t accounted_msize = coalesced_msize; // growth in memory in use
 #if CONFIG_MEDIUM_CACHE
 	void *last_free_ptr = medium_mag_ptr->mag_last_free;
 	msize_t last_free_msize = medium_mag_ptr->mag_last_free_msize;
@@ -1880,11 +1881,14 @@ medium_try_realloc_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new
 			medium_mag_ptr->mag_last_free = NULL;
 			medium_mag_ptr->mag_last_free_msize = 0;
 			medium_mag_ptr->mag_last_free_rgn = NULL;
+			// The cached block was counted as in use and is now part of this one.
+			medium_mag_ptr->mag_num_objects--;
 		}
 		medium_meta_header_set_in_use(meta_headers, index, new_msize);
 		medium_madvise_header_mark_dirty(madv_headers, index, new_msize);
 		medium_meta_header_set_middle(meta_headers, next_index);
 		medium_madvise_header_mark_middle(madv_headers, next_index);
+		accounted_msize = 0; // The cached block's bytes were already counted as in use
 	} else {
 #endif // CONFIG_MEDIUM_CACHE
 		/*
@@ -1959,11 +1963,11 @@ medium_try_realloc_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new
 		malloc_report(ASL_LEVEL_INFO, "in medium_try_realloc_in_place(), ptr=%p, msize=%d\n", ptr, *MEDIUM_METADATA_FOR_PTR(ptr));
 	}
 #endif
-	medium_mag_ptr->mag_num_bytes_in_objects += MEDIUM_BYTES_FOR_MSIZE(new_msize - old_msize);
+	medium_mag_ptr->mag_num_bytes_in_objects += MEDIUM_BYTES_FOR_MSIZE(accounted_msize);
 
 	// Update this region's bytes in use count
 	region_trailer_t *node = REGION_TRAILER_FOR_MEDIUM_REGION(MEDIUM_REGION_FOR_PTR(ptr));
-	size_t bytes_used = node->bytes_used + MEDIUM_BYTES_FOR_MSIZE(new_msize - old_msize);
+	size_t bytes_used = node->bytes_used + MEDIUM_BYTES_FOR_MSIZE(accounted_msize);
 	node->bytes_used = (unsigned int)bytes_used;
 
 	// Emptiness discriminant

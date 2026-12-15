@@ -14,6 +14,8 @@
 // A free()d block may sit in a per-magazine last-free cache (tiny and small), still counted as in
 // use, and a thread can visit up to one magazine per CPU, so the slack scales with the CPU count.
 static long BLOCKS_SLACK, BYTES_SLACK;
+// Iterations in which the grow-into-freed loops really grew a block in place into the cached one.
+static long grow_hits;
 #define RSS_SLACK (4 * 1024 * 1024)
 
 enum mode { CALLOC_FREE, SHRINK_HALF, SHRINK_ONE, GROW_DOUBLE, MEMALIGN, GROW_INTO_FREED, GROW_INTO_FREED_BIG };
@@ -49,9 +51,11 @@ static void batch(enum mode mode, size_t n, int iters)
             // then consumes the cached block in place (all of it, or the first part).
             void *a = malloc(n * 8), *b = malloc(mode == GROW_INTO_FREED ? n * 8 : n * 16);
             if (!a || !b) { fprintf(stderr, "allocation failed\n"); exit(2); }
+            size_t asize = malloc_size(a);
             free(b);
             void *g = realloc(a, n * 16);
             if (!g) { fprintf(stderr, "realloc failed\n"); exit(2); }
+            if (g == a && (char *)b == (char *)a + asize) grow_hits++;
             free(g);
             continue;
         }
@@ -74,7 +78,10 @@ static void batch(enum mode mode, size_t n, int iters)
 int main(void)
 {
     // tiny (32..512 bytes), small (4 KiB, 16 KiB)
-    size_t ns[] = { 4, 16, 64, 512, 2048 };
+    // Sizes in bytes are 8n: n=4,16 may be served by the nano zone (run with MallocNanoZone=0 to reach
+    // tiny), 48 is tiny both before and after growing (384, 768), 64 grows past the tiny limit, 512 and
+    // 2048 are small, 16384 (128 KiB) is medium, which only exists on machines with enough memory.
+    size_t ns[] = { 4, 16, 48, 64, 512, 2048, 16384 };
     int failures = 0;
     int ncpu = 1;
     size_t len = sizeof ncpu;
@@ -86,6 +93,7 @@ int main(void)
             batch(m, ns[k], WARMUP);
             long b0, y0, b1, y1;
             stats(&b0, &y0);
+            grow_hits = 0;
             batch(m, ns[k], ITERS);
             stats(&b1, &y1);
             long db = b1 - b0, dy = y1 - y0;
@@ -93,6 +101,16 @@ int main(void)
             printf("%s n=%zu %-20s blocks_in_use %+ld size_in_use %+ld over %d iterations\n",
                     bad ? "FAIL" : "ok  ", ns[k], mode_names[m], db, dy, ITERS);
             failures += bad;
+            if (m >= GROW_INTO_FREED) {
+                // Without hits the loop proves nothing. Nano-sized and medium sizes may be unreachable.
+                size_t lo = ns[k] * 8, hi = ns[k] * 16;
+                int must_hit = (lo > 256 && hi <= 1008) || (lo > 1008 && hi <= 32 * 1024);
+                int vacuous = grow_hits == 0;
+                printf("%s n=%zu %-20s grew in place into the freed block %ld of %d times%s\n",
+                        vacuous && must_hit ? "FAIL" : "ok  ", ns[k], mode_names[m], grow_hits, ITERS,
+                        vacuous && !must_hit ? " (not reachable here: nano or medium)" : "");
+                failures += vacuous && must_hit;
+            }
         }
     }
 
