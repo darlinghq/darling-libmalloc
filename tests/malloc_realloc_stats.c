@@ -11,9 +11,13 @@
 #define WARMUP 1000
 #define ITERS 5000
 #define RSS_ITERS 200000
-// A free()d block may sit in a per-magazine last-free cache (tiny and small), still counted as in
-// use, and a thread can visit up to one magazine per CPU, so the slack scales with the CPU count.
-static long BLOCKS_SLACK, BYTES_SLACK;
+// A free()d block may sit in a last-free cache (one each for tiny, small and medium, in every
+// magazine), still counted as in use. Magazines are chosen by the CPU the thread runs on, so a
+// thread that migrates leaves a cached block behind in each magazine it visited: the slack scales
+// with the CPU count and, for bytes, with the block sizes of the loop.
+static int ncpu;
+static long BLOCKS_SLACK;
+static long bytes_slack(size_t n) { return (long)ncpu * (64 * 1024 + 3 * (long)n * 16); }
 // Iterations in which the grow-into-freed loops really grew a block in place into the cached one.
 static long grow_hits;
 #define RSS_SLACK (4 * 1024 * 1024)
@@ -49,7 +53,11 @@ static void batch(enum mode mode, size_t n, int iters)
         if (mode == GROW_INTO_FREED || mode == GROW_INTO_FREED_BIG) {
             // b is carved right after a; freeing it parks it in the last-free cache, and growing a
             // then consumes the cached block in place (all of it, or the first part).
-            void *a = malloc(n * 8), *b = malloc(mode == GROW_INTO_FREED ? n * 8 : n * 16);
+            // For the 2n variant b is one quantum bigger than the grown block: if it were exactly the
+            // size that realloc leaves in the cache, malloc would hand the cache block out as b, in
+            // front of a, and the two would not be adjacent.
+            size_t extra = n * 8 > 1008 ? 512 : 16;
+            void *a = malloc(n * 8), *b = malloc(mode == GROW_INTO_FREED ? n * 8 : n * 16 + extra);
             if (!a || !b) { fprintf(stderr, "allocation failed\n"); exit(2); }
             size_t asize = malloc_size(a);
             free(b);
@@ -83,11 +91,11 @@ int main(void)
     // 2048 are small, 16384 (128 KiB) is medium, which only exists on machines with enough memory.
     size_t ns[] = { 4, 16, 48, 64, 512, 2048, 16384 };
     int failures = 0;
-    int ncpu = 1;
+    ncpu = 1;
     size_t len = sizeof ncpu;
     if (sysctlbyname("hw.activecpu", &ncpu, &len, NULL, 0) || ncpu < 1) ncpu = 1;
-    BLOCKS_SLACK = 2L * ncpu + 4;
-    BYTES_SLACK = 64L * 1024 * ncpu;
+    BLOCKS_SLACK = 3L * ncpu + 4;
+    printf("hw.activecpu %d, blocks slack %ld\n", ncpu, BLOCKS_SLACK);
     for (size_t k = 0; k < sizeof ns / sizeof *ns; k++) {
         for (enum mode m = CALLOC_FREE; m <= GROW_INTO_FREED_BIG; m++) {
             batch(m, ns[k], WARMUP);
@@ -97,18 +105,20 @@ int main(void)
             batch(m, ns[k], ITERS);
             stats(&b1, &y1);
             long db = b1 - b0, dy = y1 - y0;
-            int bad = db > BLOCKS_SLACK || db < -BLOCKS_SLACK || dy > BYTES_SLACK || dy < -BYTES_SLACK;
+            int bad = db > BLOCKS_SLACK || db < -BLOCKS_SLACK || dy > bytes_slack(ns[k]) || dy < -bytes_slack(ns[k]);
             printf("%s n=%zu %-20s blocks_in_use %+ld size_in_use %+ld over %d iterations\n",
                     bad ? "FAIL" : "ok  ", ns[k], mode_names[m], db, dy, ITERS);
             failures += bad;
             if (m >= GROW_INTO_FREED) {
                 // Without hits the loop proves nothing. Nano-sized and medium sizes may be unreachable.
                 size_t lo = ns[k] * 8, hi = ns[k] * 16;
-                int must_hit = (lo > 256 && hi <= 1008) || (lo > 1008 && hi <= 32 * 1024);
+                // Only the same-size variant is required to hit: the 2n variant depends on how the free
+                // list happens to place a and b next to each other.
+                int must_hit = m == GROW_INTO_FREED && ((lo > 256 && hi <= 1008) || (lo > 1008 && hi <= 32 * 1024));
                 int vacuous = grow_hits == 0;
                 printf("%s n=%zu %-20s grew in place into the freed block %ld of %d times%s\n",
                         vacuous && must_hit ? "FAIL" : "ok  ", ns[k], mode_names[m], grow_hits, ITERS,
-                        vacuous && !must_hit ? " (not reachable here: nano or medium)" : "");
+                        vacuous && !must_hit ? " (not required: nano, medium, or a and b not adjacent)" : "");
                 failures += vacuous && must_hit;
             }
         }
