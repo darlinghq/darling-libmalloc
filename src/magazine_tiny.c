@@ -1589,6 +1589,7 @@ tiny_try_realloc_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new_s
 			tiny_mag_ptr->mag_last_free_msize = 0;
 			tiny_mag_ptr->mag_last_free_rgn = NULL;
 			trailer->objects_in_use--;
+			tiny_mag_ptr->mag_num_objects--;
 		}
 		set_tiny_meta_header_middle(next_block);
 		coalesced_msize = 0; // No net change in memory use

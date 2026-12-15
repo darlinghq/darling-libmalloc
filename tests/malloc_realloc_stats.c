@@ -6,18 +6,20 @@
 #include <mach/mach.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/sysctl.h>
 
 #define WARMUP 1000
 #define ITERS 5000
 #define RSS_ITERS 200000
-// A free()d block may sit in the per-magazine last-free cache, still counted as in use.
-#define BLOCKS_SLACK 4
-#define BYTES_SLACK (64 * 1024)
+// A free()d block may sit in a per-magazine last-free cache (tiny and small), still counted as in
+// use, and a thread can visit up to one magazine per CPU, so the slack scales with the CPU count.
+static long BLOCKS_SLACK, BYTES_SLACK;
 #define RSS_SLACK (4 * 1024 * 1024)
 
-enum mode { CALLOC_FREE, SHRINK_HALF, SHRINK_ONE, GROW_DOUBLE, MEMALIGN };
+enum mode { CALLOC_FREE, SHRINK_HALF, SHRINK_ONE, GROW_DOUBLE, MEMALIGN, GROW_INTO_FREED, GROW_INTO_FREED_BIG };
 
-static const char *mode_names[] = { "calloc/free", "shrink(n/2)", "shrink(1)", "grow(2n)", "posix_memalign(64)" };
+static const char *mode_names[] = { "calloc/free", "shrink(n/2)", "shrink(1)", "grow(2n)", "posix_memalign(64)",
+    "grow into freed(n)", "grow into freed(2n)" };
 
 static void stats(long *blocks, long *bytes)
 {
@@ -42,6 +44,17 @@ static void batch(enum mode mode, size_t n, int iters)
 {
     for (int i = 0; i < iters; i++) {
         void *p;
+        if (mode == GROW_INTO_FREED || mode == GROW_INTO_FREED_BIG) {
+            // b is carved right after a; freeing it parks it in the last-free cache, and growing a
+            // then consumes the cached block in place (all of it, or the first part).
+            void *a = malloc(n * 8), *b = malloc(mode == GROW_INTO_FREED ? n * 8 : n * 16);
+            if (!a || !b) { fprintf(stderr, "allocation failed\n"); exit(2); }
+            free(b);
+            void *g = realloc(a, n * 16);
+            if (!g) { fprintf(stderr, "realloc failed\n"); exit(2); }
+            free(g);
+            continue;
+        }
         if (mode == MEMALIGN) {
             if (posix_memalign(&p, 64, n * 8)) { fprintf(stderr, "posix_memalign failed\n"); exit(2); }
         } else {
@@ -63,8 +76,13 @@ int main(void)
     // tiny (32..512 bytes), small (4 KiB, 16 KiB)
     size_t ns[] = { 4, 16, 64, 512, 2048 };
     int failures = 0;
+    int ncpu = 1;
+    size_t len = sizeof ncpu;
+    if (sysctlbyname("hw.activecpu", &ncpu, &len, NULL, 0) || ncpu < 1) ncpu = 1;
+    BLOCKS_SLACK = 2L * ncpu + 4;
+    BYTES_SLACK = 64L * 1024 * ncpu;
     for (size_t k = 0; k < sizeof ns / sizeof *ns; k++) {
-        for (enum mode m = CALLOC_FREE; m <= MEMALIGN; m++) {
+        for (enum mode m = CALLOC_FREE; m <= GROW_INTO_FREED_BIG; m++) {
             batch(m, ns[k], WARMUP);
             long b0, y0, b1, y1;
             stats(&b0, &y0);
@@ -78,7 +96,8 @@ int main(void)
         }
     }
 
-    // Real leak bound: resident size must stay flat while shrinking and growing.
+    // Supports "statistics only, not a leak": resident size stays flat while shrinking and growing.
+    // This also holds without the fix, so it is not a regression check.
     for (enum mode m = SHRINK_HALF; m <= GROW_DOUBLE; m++) {
         batch(m, 64, WARMUP);
         long r0 = rss();

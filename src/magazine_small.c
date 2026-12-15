@@ -1596,6 +1596,7 @@ small_try_realloc_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new_
 	}
 
 	msize_t coalesced_msize = new_msize - old_msize;
+	msize_t accounted_msize = coalesced_msize; // growth in memory in use
 #if CONFIG_SMALL_CACHE
 	void *last_free_ptr = small_mag_ptr->mag_last_free;
 	msize_t last_free_msize = small_mag_ptr->mag_last_free_msize;
@@ -1617,9 +1618,12 @@ small_try_realloc_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new_
 			small_mag_ptr->mag_last_free = NULL;
 			small_mag_ptr->mag_last_free_msize = 0;
 			small_mag_ptr->mag_last_free_rgn = NULL;
+			// The cached block was counted as in use and is now part of this one.
+			small_mag_ptr->mag_num_objects--;
 		}
 		small_meta_header_set_in_use(meta_headers, index, new_msize);
 		small_meta_header_set_middle(meta_headers, next_index);
+		accounted_msize = 0; // The cached block's bytes were already counted as in use
 	} else {
 #endif // CONFIG_SMALL_CACHE
 		/*
@@ -1681,11 +1685,11 @@ small_try_realloc_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new_
 		malloc_report(ASL_LEVEL_INFO, "in small_try_realloc_in_place(), ptr=%p, msize=%d\n", ptr, *SMALL_METADATA_FOR_PTR(ptr));
 	}
 #endif
-	small_mag_ptr->mag_num_bytes_in_objects += SMALL_BYTES_FOR_MSIZE(new_msize - old_msize);
+	small_mag_ptr->mag_num_bytes_in_objects += SMALL_BYTES_FOR_MSIZE(accounted_msize);
 
 	// Update this region's bytes in use count
 	region_trailer_t *node = REGION_TRAILER_FOR_SMALL_REGION(SMALL_REGION_FOR_PTR(ptr));
-	size_t bytes_used = node->bytes_used + SMALL_BYTES_FOR_MSIZE(new_msize - old_msize);
+	size_t bytes_used = node->bytes_used + SMALL_BYTES_FOR_MSIZE(accounted_msize);
 	node->bytes_used = (unsigned int)bytes_used;
 
 	// Emptiness discriminant
