@@ -124,6 +124,22 @@ int main(void)
         }
     }
 
+    // info: does a residual grow with the iteration count (a leak) or stay constant (cached blocks)?
+    // Each count starts from a fresh warm-up and snapshot. Not checked.
+    size_t scale_ns[] = { 512, 16384 };
+    int scale_iters[] = { 1000, 5000, 20000 };
+    for (size_t k = 0; k < sizeof scale_ns / sizeof *scale_ns; k++) {
+        for (size_t j = 0; j < sizeof scale_iters / sizeof *scale_iters; j++) {
+            long b0, y0, b1, y1;
+            batch(SHRINK_ONE, scale_ns[k], WARMUP);
+            stats(&b0, &y0);
+            batch(SHRINK_ONE, scale_ns[k], scale_iters[j]);
+            stats(&b1, &y1);
+            printf("info: n=%zu shrink(1) over %5d iterations: blocks_in_use %+ld size_in_use %+ld\n",
+                    scale_ns[k], scale_iters[j], b1 - b0, y1 - y0);
+        }
+    }
+
     // Supports "statistics only, not a leak": resident size stays flat while shrinking and growing.
     // This also holds without the fix, so it is not a regression check.
     for (enum mode m = SHRINK_HALF; m <= GROW_DOUBLE; m++) {
