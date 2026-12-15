@@ -1059,7 +1059,7 @@ small_madvise_pressure_relief(rack_t *rack)
 
 			small_depot_ptr->mag_num_bytes_in_objects += bytes_inplay;
 			small_depot_ptr->num_bytes_in_magazine += SMALL_HEAP_SIZE;
-			small_depot_ptr->mag_num_objects -= objects_in_use;
+			small_depot_ptr->mag_num_objects += objects_in_use;
 
 			recirc_list_splice_last(rack, small_depot_ptr, REGION_TRAILER_FOR_SMALL_REGION(small));
 

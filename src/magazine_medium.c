@@ -1143,7 +1143,7 @@ medium_madvise_pressure_relief(rack_t *rack)
 
 			medium_depot_ptr->mag_num_bytes_in_objects += bytes_inplay;
 			medium_depot_ptr->num_bytes_in_magazine += MEDIUM_REGION_PAYLOAD_BYTES;
-			medium_depot_ptr->mag_num_objects -= objects_in_use;
+			medium_depot_ptr->mag_num_objects += objects_in_use;
 
 			recirc_list_splice_last(rack, medium_depot_ptr, REGION_TRAILER_FOR_MEDIUM_REGION(medium));
 
