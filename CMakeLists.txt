@@ -41,6 +41,13 @@ set_source_files_properties(src/nanov2_malloc.c PROPERTIES
 	COMPILE_FLAGS " -DOS_VARIANT_NOTRESOLVED=1 -DOS_VARIANT_RESOLVED=1"
 )
 
+# Optimize the system allocator even in Debug/default builds so MALLOC_ALWAYS_INLINE
+# hot-path helpers (bitarray, magazine metadata, freelist, unfair lock, CPU lookup)
+# inline instead of spilling to the stack on every malloc/free.
+set_source_files_properties(${libmalloc_sources} PROPERTIES
+	COMPILE_OPTIONS "$<$<OR:$<CONFIG:>,$<CONFIG:Debug>>:-O2>"
+)
+
 set(DYLIB_INSTALL_NAME "/usr/lib/system/libsystem_malloc.dylib")
 add_circular(system_malloc FAT PPC PPC_STRICT
 	PPC_SIBLINGS system_kernel system_c system_pthread platform system_dyld compiler_rt
