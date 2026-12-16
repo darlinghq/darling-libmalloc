@@ -132,7 +132,8 @@ static void test_aligned_allocations(void) {
 	}
 	void *bad = (void *)0x1234;
 	CHECK(posix_memalign(&bad, 24, 64) == EINVAL, "posix_memalign(24) != EINVAL");
-	CHECK(posix_memalign(&bad, 4, 64) == EINVAL, "posix_memalign(4) != EINVAL");
+	/* an alignment below sizeof(void *) is invalid: 4 on a 64-bit slice, 2 on i386 (where 4 is valid) */
+	CHECK(posix_memalign(&bad, sizeof(void *) / 2, 64) == EINVAL, "posix_memalign(sizeof(void *) / 2) != EINVAL");
 	long pgsz = sysconf(_SC_PAGESIZE);
 	CHECK(pgsz > 0, "sysconf(_SC_PAGESIZE) = %ld", pgsz);
 	void *vp = valloc(128);
