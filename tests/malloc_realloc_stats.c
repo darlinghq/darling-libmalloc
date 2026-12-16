@@ -114,7 +114,14 @@ int main(void)
                 size_t lo = ns[k] * 8, hi = ns[k] * 16;
                 // Only the same-size variant is required to hit: the 2n variant depends on how the free
                 // list happens to place a and b next to each other.
-                int must_hit = m == GROW_INTO_FREED && ((lo > 256 && hi <= 1008) || (lo > 1008 && hi <= 32 * 1024));
+                // On i386 there is no nano zone, and the tiny blocks of this size are not laid out next to each other, so the
+                // grow-into-the-cache path is only required for small and medium sizes there.
+#ifdef __LP64__
+                int tiny_must_hit = lo > 256 && hi <= 1008;
+#else
+                int tiny_must_hit = 0;
+#endif
+                int must_hit = m == GROW_INTO_FREED && (tiny_must_hit || (lo > 1008 && hi <= 32 * 1024));
                 int vacuous = grow_hits == 0;
                 printf("%s n=%zu %-20s grew in place into the freed block %ld of %d times%s\n",
                         vacuous && must_hit ? "FAIL" : "ok  ", ns[k], mode_names[m], grow_hits, ITERS,
