@@ -901,7 +901,7 @@ tiny_madvise_pressure_relief(rack_t *rack)
 
 			tiny_depot_ptr->mag_num_bytes_in_objects += bytes_inplay;
 			tiny_depot_ptr->num_bytes_in_magazine += TINY_HEAP_SIZE;
-			tiny_depot_ptr->mag_num_objects -= objects_in_use;
+			tiny_depot_ptr->mag_num_objects += objects_in_use;
 
 			recirc_list_splice_last(rack, tiny_depot_ptr, REGION_TRAILER_FOR_TINY_REGION(tiny));
 
@@ -1473,7 +1473,6 @@ tiny_memalign(szone_t *szone, size_t alignment, size_t size, size_t span)
 				REGION_TRAILER_FOR_TINY_REGION(TINY_REGION_FOR_PTR(p)),
 				MAGAZINE_INDEX_FOR_TINY_REGION(TINY_REGION_FOR_PTR(p)));
 		set_tiny_meta_header_in_use(q, msize);
-		tiny_mag_ptr->mag_num_objects++;
 
 		// set_tiny_meta_header_in_use() "reaffirms" the block_header on the *following* block, so
 		// now set its in_use bit as well. But only if its within the original allocation made above.
@@ -1495,7 +1494,6 @@ tiny_memalign(szone_t *szone, size_t alignment, size_t size, size_t span)
 				REGION_TRAILER_FOR_TINY_REGION(TINY_REGION_FOR_PTR(p)),
 				MAGAZINE_INDEX_FOR_TINY_REGION(TINY_REGION_FOR_PTR(p)));
 		set_tiny_meta_header_in_use(q, mwaste);
-		tiny_mag_ptr->mag_num_objects++;
 		SZONE_MAGAZINE_PTR_UNLOCK(tiny_mag_ptr);
 
 		// Give up mwaste blocks beginning at q to the tiny free list
@@ -1525,9 +1523,10 @@ tiny_try_shrink_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new_go
 				REGION_TRAILER_FOR_TINY_REGION(TINY_REGION_FOR_PTR(ptr)),
 				MAGAZINE_INDEX_FOR_TINY_REGION(TINY_REGION_FOR_PTR(ptr)));
 
-		// Mark q as block header and in-use, thus creating two blocks.
+		// Mark q as block header and in-use, thus creating two blocks. The
+		// partial free below leaves the object count alone, and ptr remains
+		// the one object, so q must not be counted.
 		set_tiny_meta_header_in_use(q, mshrinkage);
-		tiny_mag_ptr->mag_num_objects++;
 
 		SZONE_MAGAZINE_PTR_UNLOCK(tiny_mag_ptr);
 		free_tiny(rack, q, TINY_REGION_FOR_PTR(q), 0, true);
@@ -1590,6 +1589,7 @@ tiny_try_realloc_in_place(rack_t *rack, void *ptr, size_t old_size, size_t new_s
 			tiny_mag_ptr->mag_last_free_msize = 0;
 			tiny_mag_ptr->mag_last_free_rgn = NULL;
 			trailer->objects_in_use--;
+			tiny_mag_ptr->mag_num_objects--;
 		}
 		set_tiny_meta_header_middle(next_block);
 		coalesced_msize = 0; // No net change in memory use
