@@ -291,6 +291,12 @@ _malloc_should_enable_xzone(malloc_config_input_t input,
 		return false;
 	}
 
+#if defined(DARLING)
+	// Built without it (platform.h). Enabling it would be a fatal error.
+	*reason_out = "not supported by Darling";
+	return false;
+#endif
+
 	// If a platform can support xzone malloc, the environment variable
 	// overrides everything else
 	bool secure_allocator_env_bool = false;

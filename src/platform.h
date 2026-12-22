@@ -215,7 +215,9 @@
 #define CONFIG_HAS_COMMPAGE_NCPUS 1
 
 // Distribute magazines by cluster number if nmagazines == nclusters
-#if (MALLOC_TARGET_IOS_ONLY && !TARGET_OS_SIMULATOR) || \
+#if defined(DARLING) // the comm page has no CPU cluster map
+#define CONFIG_MAGAZINE_PER_CLUSTER 0
+#elif (MALLOC_TARGET_IOS_ONLY && !TARGET_OS_SIMULATOR) || \
 		MALLOC_TARGET_DK_IOS || \
 		TARGET_OS_OSX || MALLOC_TARGET_DK_OSX
 #define CONFIG_MAGAZINE_PER_CLUSTER 1
@@ -224,7 +226,7 @@
 #endif
 
 // Support cluster-aware policies in xzone malloc
-#if TARGET_OS_SIMULATOR || TARGET_OS_BRIDGE || \
+#if TARGET_OS_SIMULATOR || TARGET_OS_BRIDGE || defined(DARLING) || \
 		MALLOC_TARGET_EXCLAVES || MALLOC_TARGET_EXCLAVES_INTROSPECTOR
 #define CONFIG_XZM_CLUSTER_AWARE 0
 #else
@@ -250,7 +252,9 @@
 
 #define MALLOC_ZERO_POLICY_DEFAULT MALLOC_ZERO_ON_FREE
 
-#if MALLOC_TARGET_64BIT
+// Darling's kernel emulation lacks what xzone needs (MADV_ZERO, VM ranges, the
+// CPU cluster map of the comm page). Intel Macs do not use xzone either.
+#if MALLOC_TARGET_64BIT && !defined(DARLING)
 #define CONFIG_XZONE_MALLOC 1
 #else
 #define CONFIG_XZONE_MALLOC 0
@@ -289,7 +293,11 @@
 #endif
 
 #ifndef CONFIG_SANITIZER
+#if defined(DARLING) && !MALLOC_TARGET_64BIT // uses __uint128_t
+#define CONFIG_SANITIZER 0
+#else
 #define CONFIG_SANITIZER 1
+#endif
 #endif
 
 #define MALLOC_SECURE_ALLOCATOR_LAUNCHD_ENABLED_DEFAULT true

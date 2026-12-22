@@ -1219,7 +1219,9 @@ _malloc_initialize(const char *apple[], const char *bootargs)
 				,
 		.mci_os_security_config = os_security_config_get(),
 		.mci_dyld_active_platform = dyld_get_active_platform(),
+#if !defined(DARLING) // not in dyld-852, and nothing reads the field
 		.mci_dyld_program_version_token = dyld_get_program_sdk_version_token(),
+#endif
 		.mci_nano_version =
 #if CONFIG_NANOZONE
 				_malloc_engaged_nano
@@ -1547,6 +1549,9 @@ set_flags_from_environment(void)
 #endif
 
 #if TARGET_OS_OSX
+#if defined(DARLING) && !defined(dyld_platform_version_macOS_13_0) // not in dyld-852's dyld_priv.h
+#define dyld_platform_version_macOS_13_0 ((dyld_build_version_t){PLATFORM_MACOS, 0x000d0000})
+#endif
 	// rdar://99288027
 	if (dyld_get_active_platform() == PLATFORM_MACOS &&
 			!dyld_program_sdk_at_least(dyld_platform_version_macOS_13_0)) {
@@ -2709,6 +2714,12 @@ malloc_get_zone_name(malloc_zone_t *zone)
 	return zone->zone_name;
 }
 
+#if defined(DARLING)
+// libsystem_kernel: frees a block of the host heap that the host libraries of a 32-bit program allocate from, and
+// says whether it was one
+extern int __darling_free_host_block(void *ptr);
+#endif
+
 void
 find_zone_and_free(void *ptr, bool known_non_default)
 {
@@ -2753,146 +2764,6 @@ find_zone_and_free(void *ptr, bool known_non_default)
 	}
 }
 
-
-void *
-malloc_zone_malloc_with_options(malloc_zone_t *zone, size_t align, size_t size,
-		malloc_zone_malloc_options_t opts)
-{
-	void *ptr;
-
-	if (zone == NULL) {
-		zone = malloc_default_zone();
-	}
-	if ((align & (align - 1)) != 0) {
-		return NULL;
-	}
-
-	// An alignment of zero behaves like the default one on macOS 27.
-	if (align <= MALLOC_ZONE_MALLOC_DEFAULT_ALIGN) {
-		if (opts & MALLOC_ZONE_MALLOC_OPTION_CLEAR) {
-			return malloc_zone_calloc(zone, 1, size);
-		}
-		return malloc_zone_malloc(zone, size);
-	}
-
-	if (size % align != 0) {
-		return NULL;
-	}
-	ptr = malloc_zone_memalign(zone, align, size);
-	if (ptr != NULL && (opts & MALLOC_ZONE_MALLOC_OPTION_CLEAR)) {
-		memset(ptr, 0, size);
-	}
-	return ptr;
-}
-
-/*********	Typed allocation entry points	************/
-
-// Compilers targeting newer SDKs pass a type descriptor to every allocation (malloc_type_*),
-// which Apple's allocator uses to segregate allocations. Darling ignores the type and uses the
-// regular allocation paths.
-
-MALLOC_EXPORT void *
-malloc_type_malloc(size_t size, malloc_type_id_t type_id)
-{
-	return malloc(size);
-}
-
-MALLOC_EXPORT void *
-malloc_type_calloc(size_t count, size_t size, malloc_type_id_t type_id)
-{
-	return calloc(count, size);
-}
-
-MALLOC_EXPORT void
-malloc_type_free(void *ptr, malloc_type_id_t type_id)
-{
-	free(ptr);
-}
-
-MALLOC_EXPORT void *
-malloc_type_realloc(void *ptr, size_t size, malloc_type_id_t type_id)
-{
-	return realloc(ptr, size);
-}
-
-MALLOC_EXPORT void *
-malloc_type_valloc(size_t size, malloc_type_id_t type_id)
-{
-	return valloc(size);
-}
-
-MALLOC_EXPORT void *
-malloc_type_aligned_alloc(size_t alignment, size_t size, malloc_type_id_t type_id)
-{
-	return aligned_alloc(alignment, size);
-}
-
-MALLOC_EXPORT int
-malloc_type_posix_memalign(void **memptr, size_t alignment, size_t size, malloc_type_id_t type_id)
-{
-	return posix_memalign(memptr, alignment, size);
-}
-
-MALLOC_EXPORT void *
-malloc_type_zone_malloc(malloc_zone_t *zone, size_t size, malloc_type_id_t type_id)
-{
-	return malloc_zone_malloc(zone, size);
-}
-
-MALLOC_EXPORT void *
-malloc_type_zone_calloc(malloc_zone_t *zone, size_t count, size_t size, malloc_type_id_t type_id)
-{
-	return malloc_zone_calloc(zone, count, size);
-}
-
-MALLOC_EXPORT void
-malloc_type_zone_free(malloc_zone_t *zone, void *ptr, malloc_type_id_t type_id)
-{
-	malloc_zone_free(zone, ptr);
-}
-
-MALLOC_EXPORT void *
-malloc_type_zone_realloc(malloc_zone_t *zone, void *ptr, size_t size, malloc_type_id_t type_id)
-{
-	return malloc_zone_realloc(zone, ptr, size);
-}
-
-MALLOC_EXPORT void *
-malloc_type_zone_valloc(malloc_zone_t *zone, size_t size, malloc_type_id_t type_id)
-{
-	return malloc_zone_valloc(zone, size);
-}
-
-MALLOC_EXPORT void *
-malloc_type_zone_memalign(malloc_zone_t *zone, size_t alignment, size_t size, malloc_type_id_t type_id)
-{
-	return malloc_zone_memalign(zone, alignment, size);
-}
-
-MALLOC_EXPORT void *
-malloc_type_zone_malloc_with_options(malloc_zone_t *zone, size_t alignment, size_t size,
-		malloc_type_id_t type_id, malloc_zone_malloc_options_t opts)
-{
-	return malloc_zone_malloc_with_options(zone, alignment, size, opts);
-}
-
-/*
- * QUIRK: libsystem_malloc also exports malloc_type_zone_malloc_with_options_internal.
- * It is declared in no SDK header; clients bind it by name. Its parameters
- * are not documented. We give it those of malloc_type_zone_malloc_with_options
- * and forward to it. Evidence: the symbol list of the macOS libsystem_malloc
- * (nm metadata of the SDK .tbd), and black-box observation on macOS 26.7.3
- * x86_64 that a call with the typed variant's argument list and results
- * behaves as for the typed variant (tier 2, one call shape only).
- * Test: malloc_type_internal.c (test_quirk_zone_malloc_with_options_internal)
- */
-MALLOC_EXPORT void *
-malloc_type_zone_malloc_with_options_internal(malloc_zone_t *zone, size_t alignment, size_t size,
-		malloc_type_id_t type_id, malloc_zone_malloc_options_t opts)
-{
-	return malloc_type_zone_malloc_with_options(zone, alignment, size, type_id, opts);
-}
-
 /*********	Generic ANSI callouts	************/
 
 MALLOC_NOINLINE
@@ -2919,12 +2790,6 @@ calloc(size_t num_items, size_t size)
 
 // We have this function so code within libmalloc can call it without going
 // through the (potentially interposed) dyld symbol stub
-#if defined(DARLING)
-// libsystem_kernel: frees a block of the host heap that the host libraries of a 32-bit program allocate from, and
-// says whether it was one
-extern int __darling_free_host_block(void *ptr);
-#endif
-
 void
 _free(void *ptr)
 {
@@ -3561,7 +3426,7 @@ malloc_zone_batch_free(malloc_zone_t *zone, void **to_be_freed, unsigned num)
 
 /*********  Functions for sanitization ************/
 
-#if TARGET_OS_OSX
+#if TARGET_OS_OSX && CONFIG_SANITIZER
 
 // Shadow memory helpers
 #define SHADOW_MEMORY_BASE (0x0000200000000000ull)
@@ -3625,7 +3490,7 @@ bool malloc_sanitizer_is_enabled(void)
 const struct malloc_sanitizer_poison *
 malloc_sanitizer_get_functions(void)
 {
-#if TARGET_OS_OSX
+#if TARGET_OS_OSX && CONFIG_SANITIZER
 	return sanitizer ? sanitizer : &sanitizer_fallback;
 #else
 	return sanitizer;
