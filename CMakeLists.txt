@@ -11,21 +11,29 @@ add_compile_options(
 
 add_definitions(
 	-DPRIVATE
+	-DOS_ATOMIC_CONFIG_MEMORY_ORDER_DEPENDENCY=1
 	-DOS_UNFAIR_LOCK_INLINE=1
 	-D__DARWIN_UNIX03
 )
 
 set(libmalloc_sources
 	src/bitarray.c
+	src/early_malloc.c
 	src/frozen_malloc.c
+	src/has_section.c
+	src/instrumentation.c
 	src/legacy_malloc.c
 	src/magazine_large.c
 	src/magazine_malloc.c
 	src/magazine_small.c
 	src/magazine_tiny.c
 	src/malloc.c
-	src/nano_malloc.c
-	src/pguard_malloc.c
+	src/malloc_config.c
+	src/malloc_type.c
+	src/pgm_malloc.c
+	src/sanitizer_malloc.c
+	src/stack_trace.c
+	src/wrapper_zones.c
 	src/purgeable_malloc.c
 	src/magazine_medium.c
 	src/magazine_rack.c
