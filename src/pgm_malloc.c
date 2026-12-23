@@ -1540,7 +1540,7 @@ diagnose_page_fault(const pgm_zone_t *zone, vm_address_t fault_address, pgm_repo
 MALLOC_STATIC_ASSERT(KR_NO_PGM > KERN_RETURN_MAX, "KR_NO_PGM");
 
 static crash_reporter_memory_reader_t g_crm_reader;
-static const uint32_t k_max_read_memory = 3;  // See read_zone() and read_type_t
+enum { k_max_read_memory = 3 };  // GCC takes no const variable as an array size here. See read_zone() and read_type_t
 static void *read_memory[k_max_read_memory];
 static uint32_t num_read_memory;
 static kern_return_t
