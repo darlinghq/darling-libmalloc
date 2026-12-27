@@ -1031,7 +1031,11 @@ nanov2_free_definite_size(nanozonev2_t *nanozone, void *ptr, size_t size)
 	// here if it is and furthermore we already know that "size" is the actual
 	// rounded size, so don't waste time rechecking that. This is just a
 	// sanity check.
-	if (ptr && nanov2_has_valid_signature(ptr)) {
+	// The signature alone does not make it ours: where addresses are handed out
+	// from the top, a large allocation of 2^44 bytes reaches down into that range.
+	if (ptr && nanov2_has_valid_signature(ptr) &&
+			ptr >= (void *)nanozone->first_region_base &&
+			ptr < (void *)nanozone->current_region_next_arena) {
 		if (os_unlikely(nanozone->debug_flags & MALLOC_DO_SCRIBBLE)) {
 			memset(ptr, SCRABBLE_BYTE, size);
 		}
