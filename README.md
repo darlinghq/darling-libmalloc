@@ -2,7 +2,7 @@
 
 ## Upstream URL
 
-https://github.com/apple-oss-distributions/libmalloc/tree/libmalloc-317.140.5
+https://github.com/apple-oss-distributions/libmalloc/tree/libmalloc-812.100.31
 
 ## Updating Source
 
