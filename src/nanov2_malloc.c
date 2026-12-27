@@ -1155,7 +1155,12 @@ nanov2_malloc_type(nanozonev2_t *nanozone, size_t size,
 MALLOC_NOEXPORT void
 nanov2_free_definite_size(nanozonev2_t *nanozone, void *ptr, size_t size)
 {
-	if (ptr && nanov2_has_valid_signature(ptr)) {
+	// The signature alone does not make it ours: where addresses are handed out
+	// from the top, a large allocation of 2^44 bytes reaches down into that range.
+	if (ptr && nanov2_has_valid_signature(ptr) &&
+			ptr >= (void *)nanozone->first_region_base &&
+			ptr < (void *)os_atomic_load(
+					&nanozone->current_region_next_arena, relaxed)) {
 		nanov2_size_class_t size_class = nanov2_size_class_from_size(size);
 
 		if (malloc_zero_policy == MALLOC_ZERO_ON_FREE) {
